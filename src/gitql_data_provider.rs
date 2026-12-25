@@ -259,7 +259,7 @@ fn select_branches(
                         null_value()
                     }
                 }
-                "is_head" => bool_value(branch.inner == head_ref.inner),
+                "is_head" => bool_value(branch.inner() == head_ref.inner()),
                 "is_remote" => bool_value(matches!(
                     branch.name().category(),
                     Some(Category::RemoteBranch)

@@ -1,6 +1,5 @@
-use chrono::{TimeZone, Utc};
 use gitql_core::object::{GitQLObject, Row};
-use nu_protocol::{Record, Value as NuValue};
+use nu_protocol::{DateTime, Record, Value as NuValue, jiff::tz::Offset};
 
 pub fn render_objects(groups: &mut GitQLObject) -> NuValue {
     if groups.len() > 1 {
@@ -61,10 +60,11 @@ fn print_group_as_table(titles: &[String], rows: &[Row]) -> NuValue {
                     }
                 }
                 v if v.is_date_time() => {
-                    if let Some(date_time) = v.as_date_time() {
-                        let timestamp = date_time * 1_000_000_000;
-                        let dt = Utc.timestamp_nanos(timestamp);
-                        rec.insert(column_name, NuValue::test_date(dt.into()));
+                    if let Some(date) = v
+                        .as_date_time()
+                        .and_then(|seconds| DateTime::from_unix_timestamp(seconds, 0, Offset::UTC))
+                    {
+                        rec.insert(column_name, NuValue::test_date(date));
                     }
                 }
                 v if v.is_float() => {
@@ -166,4 +166,26 @@ pub fn render_groups_to_yaml(groups: &mut GitQLObject) -> Option<String> {
     }
 
     serde_yaml::to_string(&elements).ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gitql_core::values::datetime::DateTimeValue;
+
+    #[test]
+    fn datetimes_render_as_utc_dates() {
+        let rows = [Row {
+            values: vec![Box::new(DateTimeValue::new(1_641_600_000))],
+        }];
+
+        let table = print_group_as_table(&["when".to_string()], &rows);
+
+        let expected = DateTime::parse_rfc3339("2022-01-08T00:00:00Z").expect("valid date");
+        let row = &table.as_list().expect("a list of rows")[0];
+        assert_eq!(
+            row.as_record().expect("a record").get("when"),
+            Some(&NuValue::test_date(expected))
+        );
+    }
 }
